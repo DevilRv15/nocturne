@@ -2602,21 +2602,29 @@ export default function App() {
                                                 color: theme.ink,
                                             }}
                                         >
-                                            <span className="font-medium">
-                                                {item.isAnonymous ? 'Anonymous' : item.senderName}
-                                            </span>
-                                            <span className="mx-1.5 opacity-35">·</span>
-                                            <span className="opacity-65">{item.category}</span>
-                                            <span className="mx-1.5 opacity-35">·</span>
-                                            <span style={{ color: theme.accent }}>
-                                                {isCloudMode && !isOwner
-                                                    ? 'Private'
-                                                    : isUnlocked
-                                                        ? isOpened
-                                                            ? 'Read'
-                                                            : 'Open'
-                                                        : 'Sealed'}
-                                            </span>
+                                            {isCloudMode && !isOwner ? (
+                                                <>
+                                                    <span className="opacity-80">Sealed Keepsake</span>
+                                                    <span className="mx-1.5 opacity-35">·</span>
+                                                    <span style={{ color: theme.accent }}>Private</span>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <span className="font-medium">
+                                                        {item.isAnonymous ? 'Anonymous' : item.senderName}
+                                                    </span>
+                                                    <span className="mx-1.5 opacity-35">·</span>
+                                                    <span className="opacity-65">{item.category}</span>
+                                                    <span className="mx-1.5 opacity-35">·</span>
+                                                    <span style={{ color: theme.accent }}>
+                                                        {isUnlocked
+                                                            ? isOpened
+                                                                ? 'Read'
+                                                                : 'Open'
+                                                            : 'Sealed'}
+                                                    </span>
+                                                </>
+                                            )}
                                         </motion.div>
                                     )}
                                 </AnimatePresence>
@@ -2832,26 +2840,46 @@ export default function App() {
 
                 {/* Mobile Row 2 / Desktop Left & Right Wing Pills */}
                 <div className="order-2 sm:contents w-full flex items-center justify-between gap-2">
-                    <button
-                        onClick={() => setIsDrawerOpen(true)}
-                        className="pointer-events-auto sm:order-1 inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-full text-[10px] sm:text-[11px] uppercase tracking-[0.12em] sm:tracking-[0.16em] border backdrop-blur-md transition-colors hover:bg-white/5 whitespace-nowrap"
-                        style={{
-                            backgroundColor: 'rgba(6, 8, 12, 0.78)',
-                            borderColor: theme.hairline,
-                            color: theme.ink,
-                        }}
-                    >
-                        <List
-                            className="w-3.5 h-3.5 shrink-0"
-                            style={{ color: theme.accent }}
-                        />
-                        <span className="sm:hidden">
-                            Keepsakes ({activeSky.keepsakes.length})
-                        </span>
-                        <span className="hidden sm:inline">
-                            All Keepsakes ({activeSky.keepsakes.length})
-                        </span>
-                    </button>
+                    {!isCloudMode || isOwner ? (
+                        <button
+                            onClick={() => setIsDrawerOpen(true)}
+                            className="pointer-events-auto sm:order-1 inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-full text-[10px] sm:text-[11px] uppercase tracking-[0.12em] sm:tracking-[0.16em] border backdrop-blur-md transition-colors hover:bg-white/5 whitespace-nowrap"
+                            style={{
+                                backgroundColor: 'rgba(6, 8, 12, 0.78)',
+                                borderColor: theme.hairline,
+                                color: theme.ink,
+                            }}
+                        >
+                            <List
+                                className="w-3.5 h-3.5 shrink-0"
+                                style={{ color: theme.accent }}
+                            />
+                            <span className="sm:hidden">
+                                Keepsakes ({activeSky.keepsakes.length})
+                            </span>
+                            <span className="hidden sm:inline">
+                                All Keepsakes ({activeSky.keepsakes.length})
+                            </span>
+                        </button>
+                    ) : (
+                        <div
+                            className="pointer-events-auto sm:order-1 inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-full text-[10px] sm:text-[11px] uppercase tracking-[0.12em] sm:tracking-[0.16em] border backdrop-blur-md whitespace-nowrap"
+                            style={{
+                                backgroundColor: 'rgba(6, 8, 12, 0.78)',
+                                borderColor: theme.hairline,
+                                color: theme.muted,
+                            }}
+                        >
+                            <Lock
+                                className="w-3 h-3 shrink-0"
+                                style={{ color: theme.accent }}
+                            />
+                            <span>
+                                {activeSky.keepsakes.length}{' '}
+                                {activeSky.keepsakes.length === 1 ? 'Keepsake' : 'Keepsakes'}
+                            </span>
+                        </div>
+                    )}
 
                     {!isCloudMode ? (
                         <button
@@ -3762,7 +3790,7 @@ export default function App() {
             {/* ALL KEEPSAKES SLIDE-OVER DRAWER                                      */}
             {/* ==================================================================== */}
             <AnimatePresence>
-                {isDrawerOpen && (
+                {isDrawerOpen && (!isCloudMode || isOwner) && (
                     <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
