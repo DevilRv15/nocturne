@@ -1,0 +1,215 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — Nocturne '27
+// ===============================================================
+//
+// This security rules file splits public sky/vessel metadata from
+// strictly private letter content so visitors can never read
+// message text even via browser DevTools or direct Firestore API.
+//
+// Collection: skies/{slug}
+// Document ID: {slug} (3..32 chars, lowercase alphanumeric + hyphen)
+// Fields:
+//   - slug: string (required, immutable, matches doc ID, 3..32 chars, ^[a-z0-9-]+$)
+//   - ownerUid: string (required, immutable, equals request.auth.uid on create)
+//   - ownerName: string (required, 1..40 chars)
+//   - prompt: string (required, 0..120 chars)
+//   - theme: string (required, enum: 'obsidian' | 'kyoto' | 'velvet')
+//   - createdAt: timestamp or ISO 8601 string (required, immutable)
+//
+// Subcollection: skies/{slug}/vessels/{keepsakeId}
+// Public visual metadata for floating lanterns & hover captions.
+// MUST NOT contain message text.
+// Fields:
+//   - vessel: string (required, enum: 'lantern' | 'orb' | 'capsule' | 'crane')
+//   - category: string (required, enum: '2026 Memory' | '2027 Wish' | 'Confession' | 'Midnight Toast')
+//   - senderName: string (required, 1..30 chars; must be 'Anonymous' when isAnonymous == true)
+//   - isAnonymous: bool (required)
+//   - createdAt: timestamp (required, recent server/client time)
+//
+// Subcollection: skies/{slug}/messages/{keepsakeId}
+// STRICTLY PRIVATE letter content — readable/listable ONLY by the sky owner.
+// Fields:
+//   - message: string (required, 1..400 chars)
+//   - senderName: string (required, 1..30 chars)
+//   - isAnonymous: bool (required)
+//   - category: string (required, enum: '2026 Memory' | '2027 Wish' | 'Confession' | 'Midnight Toast')
+//   - createdAt: timestamp (required, recent server/client time)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function skyPath(slug) {
+      return /databases/$(database)/documents/skies/$(slug);
+    }
+
+    function skyExists(slug) {
+      return exists(skyPath(slug));
+    }
+
+    function isSkyOwner(slug) {
+      return isAuthenticated() &&
+        skyExists(slug) &&
+        get(skyPath(slug)).data.ownerUid == request.auth.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidString(value, minLen, maxLen) {
+      return value is string &&
+        value.size() >= minLen &&
+        value.size() <= maxLen;
+    }
+
+    function isValidSlug(slug) {
+      return slug is string &&
+        slug.size() >= 3 &&
+        slug.size() <= 32 &&
+        slug.matches("^[a-z0-9-]+$");
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+        dateStr.size() >= 20 &&
+        dateStr.size() <= 40 &&
+        dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    function isRecent(time) {
+      return time is timestamp &&
+        time > request.time - duration.value(5, 'm') &&
+        time <= request.time + duration.value(5, 'm');
+    }
+
+    function isValidTheme(theme) {
+      return theme in ['obsidian', 'kyoto', 'velvet'];
+    }
+
+    function isValidVesselType(vessel) {
+      return vessel in ['lantern', 'orb', 'capsule', 'crane'];
+    }
+
+    function isValidCategory(category) {
+      return category in ['2026 Memory', '2027 Wish', 'Confession', 'Midnight Toast'];
+    }
+
+    // ===============================================================
+    // Domain Validators (used in create AND update rules)
+    // ===============================================================
+
+    function isValidSky(data, slug) {
+      let allowedFields = ['slug', 'ownerUid', 'ownerName', 'prompt', 'theme', 'createdAt'];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        isValidSlug(slug) &&
+        data.slug is string &&
+        data.slug == slug &&
+        isValidString(data.ownerUid, 1, 128) &&
+        isValidString(data.ownerName, 1, 40) &&
+        isValidString(data.prompt, 0, 120) &&
+        isValidTheme(data.theme) &&
+        (data.createdAt is timestamp || isValidDateString(data.createdAt));
+    }
+
+    function isValidVessel(data) {
+      let allowedFields = ['vessel', 'category', 'senderName', 'isAnonymous', 'createdAt'];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        isValidVesselType(data.vessel) &&
+        isValidCategory(data.category) &&
+        data.isAnonymous is bool &&
+        isValidString(data.senderName, 1, 30) &&
+        (!data.isAnonymous || data.senderName == 'Anonymous') &&
+        isRecent(data.createdAt);
+    }
+
+    function isValidMessage(data) {
+      let allowedFields = ['message', 'senderName', 'isAnonymous', 'category', 'createdAt'];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        isValidString(data.message, 1, 400) &&
+        isValidString(data.senderName, 1, 30) &&
+        data.isAnonymous is bool &&
+        isValidCategory(data.category) &&
+        isRecent(data.createdAt);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /skies/{slug} {
+      // Anyone with the sky link can fetch a single sky's public metadata.
+      allow get: if true;
+
+      // Prevent global sky enumeration; owners may query their own skies
+      // using where('ownerUid', '==', request.auth.uid).
+      allow list: if isAuthenticated() && resource.data.ownerUid == request.auth.uid;
+
+      allow create: if isAuthenticated() &&
+        isValidSky(request.resource.data, slug) &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        (!(request.resource.data.createdAt is timestamp) || isRecent(request.resource.data.createdAt));
+
+      allow update: if isAuthenticated() &&
+        resource.data.ownerUid == request.auth.uid &&
+        isValidSky(request.resource.data, slug) &&
+        areImmutableFieldsUnchanged(['slug', 'ownerUid', 'createdAt']);
+
+      allow delete: if isAuthenticated() && resource.data.ownerUid == request.auth.uid;
+
+      // Public visual metadata for floating vessels (no private message field).
+      match /vessels/{keepsakeId} {
+        allow read: if true;
+
+        allow create: if isAuthenticated() &&
+          skyExists(slug) &&
+          isValidVessel(request.resource.data);
+
+        allow update: if false;
+
+        allow delete: if isSkyOwner(slug);
+      }
+
+      // Strictly private keepsake message text.
+      // Only the sky owner can read, list, or delete messages.
+      match /messages/{keepsakeId} {
+        allow read: if isSkyOwner(slug);
+
+        allow create: if isAuthenticated() &&
+          skyExists(slug) &&
+          isValidMessage(request.resource.data);
+
+        allow update: if false;
+
+        allow delete: if isSkyOwner(slug);
+      }
+    }
+
+    // Default deny everything else.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
