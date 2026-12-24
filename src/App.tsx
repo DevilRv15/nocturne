@@ -1561,6 +1561,7 @@ export default function App() {
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [isShareOpen, setIsShareOpen] = useState(false);
     const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+    const [isPostReleasePromptOpen, setIsPostReleasePromptOpen] = useState(false);
     const [readingId, setReadingId] = useState<string | null>(null);
 
     // Composer Form State
@@ -1929,7 +1930,13 @@ export default function App() {
     const handleCeremonyComplete = useCallback(() => {
         setReleaseCeremony(null);
         setAscendingId(null);
-    }, []);
+        // Invite visitors (or demo testers) to create their own private sky after landing
+        if (!isCloudMode || !isOwner) {
+            window.setTimeout(() => {
+                setIsPostReleasePromptOpen(true);
+            }, 450);
+        }
+    }, [isCloudMode, isOwner]);
 
     const handleComposeSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -2492,86 +2499,19 @@ export default function App() {
             <WillowFireworksCanvas active={isUnlocked} palette={theme.fireworkPalette} />
 
             {/* ==================================================================== */}
-            {/* ULTRA-MINIMAL TOP BAR (MOBILE-POLISHED)                              */}
+            {/* ULTRA-MINIMAL TOP BRAND MARK (LEAVES TOP-RIGHT OPEN FOR ADS)         */}
             {/* ==================================================================== */}
-            <header className="relative z-30 w-full max-w-6xl mx-auto px-4 sm:px-9 pt-[max(1rem,env(safe-area-inset-top))] sm:pt-7 flex items-center justify-between gap-2">
+            <header className="relative z-30 w-full max-w-6xl mx-auto px-5 sm:px-9 pt-[max(1rem,env(safe-area-inset-top))] sm:pt-7 flex items-center justify-start pointer-events-none">
                 <button
                     onClick={() => {
                         setActiveSlug('kabir27');
                         setPreviewMidnight(false);
                     }}
-                    className="font-editorial italic text-[22px] sm:text-[26px] tracking-wide hover:opacity-80 transition-opacity focus:outline-none whitespace-nowrap"
+                    className="pointer-events-auto font-editorial italic text-[23px] sm:text-[26px] tracking-wide hover:opacity-80 transition-opacity focus:outline-none whitespace-nowrap"
                     style={{ color: theme.ink }}
                 >
                     nocturne ’27
                 </button>
-
-                <div className="flex items-center gap-3 sm:gap-6">
-                    {/* Desktop Theme Switcher Dots */}
-                    <div
-                        className="hidden sm:flex items-center gap-2"
-                        role="group"
-                        aria-label="Sky theme"
-                    >
-                        {Object.values(THEMES).map((t) => {
-                            const active = activeSky.theme === t.id;
-                            return (
-                                <button
-                                    key={t.id}
-                                    onClick={() => handleThemeSwitch(t.id)}
-                                    title={t.name}
-                                    className={`w-2.5 h-2.5 rounded-full transition-all duration-300 ${active
-                                            ? 'scale-125 ring-1 ring-offset-2 ring-offset-[#080A0F]'
-                                            : 'opacity-45 hover:opacity-90'
-                                        }`}
-                                    style={
-                                        {
-                                            backgroundColor: t.dot,
-                                            '--tw-ring-color': t.dot,
-                                        } as React.CSSProperties
-                                    }
-                                />
-                            );
-                        })}
-                    </div>
-
-                    <button
-                        onClick={() => setSoundOn((prev) => !prev)}
-                        title={soundOn ? 'Mute soundscape' : 'Enable ambient sound'}
-                        aria-label={soundOn ? 'Mute soundscape' : 'Enable ambient sound'}
-                        className="p-1 opacity-75 hover:opacity-100 transition-opacity focus:outline-none"
-                        style={{ color: soundOn ? theme.accent : theme.ink }}
-                    >
-                        {soundOn ? (
-                            <Volume2 className="w-4 h-4" />
-                        ) : (
-                            <VolumeX className="w-4 h-4" />
-                        )}
-                    </button>
-
-                    <span className="hidden sm:inline-block h-3.5 w-px bg-white/15" />
-
-                    <button
-                        onClick={() => setIsShareOpen(true)}
-                        className="text-[11px] sm:text-xs uppercase tracking-[0.14em] sm:tracking-[0.18em] opacity-80 hover:opacity-100 transition-opacity whitespace-nowrap"
-                    >
-                        Share
-                    </button>
-
-                    <button
-                        onClick={() => {
-                            sound.playSoftClick();
-                            if (authUser?.displayName && !newOwner) {
-                                setNewOwner(authUser.displayName.split(' ')[0]);
-                            }
-                            setIsCreateOpen(true);
-                        }}
-                        className="text-xs uppercase tracking-[0.18em] pb-0.5 border-b transition-opacity hover:opacity-80"
-                        style={{ borderColor: theme.hairline, color: theme.accent }}
-                    >
-                        Create Yours
-                    </button>
-                </div>
             </header>
 
             {/* ==================================================================== */}
@@ -2689,40 +2629,8 @@ export default function App() {
             {/* ==================================================================== */}
             {/* CENTRAL ASTRONOMICAL DIAL & EDITORIAL HERO                           */}
             {/* ==================================================================== */}
-            <main className="relative z-20 h-[calc(100dvh-76px)] sm:h-[calc(100dvh-88px)] flex flex-col items-center justify-center px-5 pb-16 pointer-events-none">
+            <main className="relative z-20 h-[calc(100dvh-76px)] sm:h-[calc(100dvh-88px)] flex flex-col items-center justify-center px-5 pb-28 sm:pb-20 pointer-events-none">
                 <AstronomicalDial theme={theme} isUnlocked={isUnlocked} />
-
-                {/* Discreet Mobile Theme Dots tucked gently below top bar */}
-                <div
-                    className="sm:hidden fixed top-14 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 px-3.5 py-1.5 rounded-full border pointer-events-auto"
-                    style={{
-                        backgroundColor: 'rgba(6, 8, 12, 0.55)',
-                        borderColor: theme.hairline,
-                    }}
-                    role="group"
-                    aria-label="Sky theme"
-                >
-                    {Object.values(THEMES).map((t) => {
-                        const active = activeSky.theme === t.id;
-                        return (
-                            <button
-                                key={`mob-${t.id}`}
-                                onClick={() => handleThemeSwitch(t.id)}
-                                title={t.name}
-                                className={`w-2.5 h-2.5 rounded-full transition-all ${active
-                                        ? 'scale-125 ring-1 ring-offset-2 ring-offset-[#080A0F]'
-                                        : 'opacity-45'
-                                    }`}
-                                style={
-                                    {
-                                        backgroundColor: t.dot,
-                                        '--tw-ring-color': t.dot,
-                                    } as React.CSSProperties
-                                }
-                            />
-                        );
-                    })}
-                </div>
 
                 <div className="relative z-10 text-center max-w-md mx-auto pointer-events-auto">
                     {/* Eyebrow */}
@@ -2842,102 +2750,182 @@ export default function App() {
             </main>
 
             {/* ==================================================================== */}
-            {/* DISCREET BOTTOM CONTROLS (SAFE-AREA & MOBILE OPTIMIZED)              */}
+            {/* SYMMETRICAL BOTTOM OBSERVATORY DOCK (CLEAR OF TOP-RIGHT ADS)         */}
             {/* ==================================================================== */}
-            <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-4 right-4 sm:left-8 sm:right-8 z-30 flex items-center justify-between gap-2 pointer-events-none">
-                <button
-                    onClick={() => setIsDrawerOpen(true)}
-                    className="pointer-events-auto inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-full text-[10px] sm:text-[11px] uppercase tracking-[0.12em] sm:tracking-[0.16em] border transition-colors hover:bg-white/5 whitespace-nowrap"
+            <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-4 right-4 sm:left-8 sm:right-8 z-30 flex flex-col sm:flex-row items-center justify-between gap-2.5 pointer-events-none">
+                {/* Centered Glass Dock on mobile (row 1) / middle slot on desktop */}
+                <nav
+                    aria-label="Observatory controls"
+                    className="pointer-events-auto order-1 sm:order-2 flex items-center gap-2.5 sm:gap-3.5 px-3.5 sm:px-4 py-1.5 rounded-full border backdrop-blur-md shadow-[0_14px_40px_rgba(0,0,0,0.55)]"
                     style={{
-                        backgroundColor: 'rgba(6, 8, 12, 0.78)',
+                        backgroundColor: 'rgba(7, 10, 16, 0.8)',
                         borderColor: theme.hairline,
-                        color: theme.ink,
                     }}
                 >
-                    <List
-                        className="w-3.5 h-3.5 shrink-0"
-                        style={{ color: theme.accent }}
-                    />
-                    <span className="sm:hidden">
-                        Keepsakes ({activeSky.keepsakes.length})
-                    </span>
-                    <span className="hidden sm:inline">
-                        All Keepsakes ({activeSky.keepsakes.length})
-                    </span>
-                </button>
-
-                {!isCloudMode ? (
-                    <button
-                        onClick={() => {
-                            const next = !previewMidnight;
-                            setPreviewMidnight(next);
-                            if (next) {
-                                sound.playMidnightReveal();
-                            } else {
-                                sound.playSoftClick();
-                            }
-                            showToast(
-                                next
-                                    ? 'Midnight preview — click any floating light to open'
-                                    : 'Returned to New Year’s Eve'
-                            );
-                        }}
-                        className="pointer-events-auto inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-full text-[10px] sm:text-[11px] uppercase tracking-[0.12em] sm:tracking-[0.16em] border transition-all whitespace-nowrap"
-                        style={{
-                            backgroundColor: previewMidnight
-                                ? `${theme.accent}22`
-                                : 'rgba(6, 8, 12, 0.78)',
-                            borderColor: previewMidnight ? theme.accent : theme.hairline,
-                            color: previewMidnight ? theme.accent : theme.ink,
-                        }}
-                    >
-                        {previewMidnight ? (
-                            <>
-                                <Lock className="w-3.5 h-3.5 shrink-0" />
-                                <span className="sm:hidden">Exit</span>
-                                <span className="hidden sm:inline">Exit Preview</span>
-                            </>
-                        ) : (
-                            <>
-                                <Sparkles
-                                    className="w-3.5 h-3.5 shrink-0"
-                                    style={{ color: theme.accent }}
+                    {/* Theme Switcher Dots */}
+                    <div className="flex items-center gap-2" role="group" aria-label="Sky theme">
+                        {Object.values(THEMES).map((t) => {
+                            const active = activeSky.theme === t.id;
+                            return (
+                                <button
+                                    key={`dock-${t.id}`}
+                                    onClick={() => handleThemeSwitch(t.id)}
+                                    title={t.name}
+                                    className={`w-2.5 h-2.5 rounded-full transition-all duration-300 ${active
+                                            ? 'scale-125 ring-1 ring-offset-2 ring-offset-[#080A0F]'
+                                            : 'opacity-45 hover:opacity-90'
+                                        }`}
+                                    style={
+                                        {
+                                            backgroundColor: t.dot,
+                                            '--tw-ring-color': t.dot,
+                                        } as React.CSSProperties
+                                    }
                                 />
-                                <span>Preview Midnight</span>
-                            </>
+                            );
+                        })}
+                    </div>
+
+                    <span className="h-3.5 w-px bg-white/15" />
+
+                    <button
+                        onClick={() => setSoundOn((prev) => !prev)}
+                        title={soundOn ? 'Mute soundscape' : 'Enable ambient sound'}
+                        aria-label={soundOn ? 'Mute soundscape' : 'Enable ambient sound'}
+                        className="p-1 opacity-75 hover:opacity-100 transition-opacity focus:outline-none"
+                        style={{ color: soundOn ? theme.accent : theme.ink }}
+                    >
+                        {soundOn ? (
+                            <Volume2 className="w-3.5 h-3.5" />
+                        ) : (
+                            <VolumeX className="w-3.5 h-3.5" />
                         )}
                     </button>
-                ) : (
-                    <div
-                        className="pointer-events-auto inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-full text-[10px] sm:text-[11px] uppercase tracking-[0.12em] sm:tracking-[0.16em] border whitespace-nowrap"
+
+                    <span className="h-3.5 w-px bg-white/15" />
+
+                    <button
+                        onClick={() => setIsShareOpen(true)}
+                        className="text-[10px] sm:text-[11px] uppercase tracking-[0.15em] opacity-80 hover:opacity-100 transition-opacity whitespace-nowrap"
+                    >
+                        Share
+                    </button>
+
+                    <button
+                        onClick={() => {
+                            sound.playSoftClick();
+                            if (authUser?.displayName && !newOwner) {
+                                setNewOwner(authUser.displayName.split(' ')[0]);
+                            }
+                            setIsCreateOpen(true);
+                        }}
+                        className="px-3 py-1 rounded-full text-[10px] sm:text-[11px] uppercase tracking-[0.14em] font-medium transition-all hover:scale-[1.03] active:scale-[0.97] whitespace-nowrap"
+                        style={{
+                            backgroundColor: `${theme.accent}1f`,
+                            color: theme.accent,
+                            border: `1px solid ${theme.hairline}`,
+                        }}
+                    >
+                        Create Yours
+                    </button>
+                </nav>
+
+                {/* Mobile Row 2 / Desktop Left & Right Wing Pills */}
+                <div className="order-2 sm:contents w-full flex items-center justify-between gap-2">
+                    <button
+                        onClick={() => setIsDrawerOpen(true)}
+                        className="pointer-events-auto sm:order-1 inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-full text-[10px] sm:text-[11px] uppercase tracking-[0.12em] sm:tracking-[0.16em] border backdrop-blur-md transition-colors hover:bg-white/5 whitespace-nowrap"
                         style={{
                             backgroundColor: 'rgba(6, 8, 12, 0.78)',
                             borderColor: theme.hairline,
-                            color: theme.muted,
+                            color: theme.ink,
                         }}
                     >
-                        {isOwner ? (
-                            <>
-                                <Lock
-                                    className="w-3.5 h-3.5 shrink-0"
-                                    style={{ color: theme.accent }}
-                                />
-                                <span>
-                                    {countdown.isPast ? 'Unsealed · XXVII' : 'Unlocks Jan 1 IST'}
-                                </span>
-                            </>
-                        ) : (
-                            <>
-                                <ShieldCheck
-                                    className="w-3.5 h-3.5 shrink-0"
-                                    style={{ color: theme.accent }}
-                                />
-                                <span className="sm:hidden">Private</span>
-                                <span className="hidden sm:inline">Owner-only letters</span>
-                            </>
-                        )}
-                    </div>
-                )}
+                        <List
+                            className="w-3.5 h-3.5 shrink-0"
+                            style={{ color: theme.accent }}
+                        />
+                        <span className="sm:hidden">
+                            Keepsakes ({activeSky.keepsakes.length})
+                        </span>
+                        <span className="hidden sm:inline">
+                            All Keepsakes ({activeSky.keepsakes.length})
+                        </span>
+                    </button>
+
+                    {!isCloudMode ? (
+                        <button
+                            onClick={() => {
+                                const next = !previewMidnight;
+                                setPreviewMidnight(next);
+                                if (next) {
+                                    sound.playMidnightReveal();
+                                } else {
+                                    sound.playSoftClick();
+                                }
+                                showToast(
+                                    next
+                                        ? 'Midnight preview — click any floating light to open'
+                                        : 'Returned to New Year’s Eve'
+                                );
+                            }}
+                            className="pointer-events-auto sm:order-3 inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-full text-[10px] sm:text-[11px] uppercase tracking-[0.12em] sm:tracking-[0.16em] border backdrop-blur-md transition-all whitespace-nowrap"
+                            style={{
+                                backgroundColor: previewMidnight
+                                    ? `${theme.accent}22`
+                                    : 'rgba(6, 8, 12, 0.78)',
+                                borderColor: previewMidnight ? theme.accent : theme.hairline,
+                                color: previewMidnight ? theme.accent : theme.ink,
+                            }}
+                        >
+                            {previewMidnight ? (
+                                <>
+                                    <Lock className="w-3.5 h-3.5 shrink-0" />
+                                    <span className="sm:hidden">Exit</span>
+                                    <span className="hidden sm:inline">Exit Preview</span>
+                                </>
+                            ) : (
+                                <>
+                                    <Sparkles
+                                        className="w-3.5 h-3.5 shrink-0"
+                                        style={{ color: theme.accent }}
+                                    />
+                                    <span>Preview Midnight</span>
+                                </>
+                            )}
+                        </button>
+                    ) : (
+                        <div
+                            className="pointer-events-auto sm:order-3 inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-full text-[10px] sm:text-[11px] uppercase tracking-[0.12em] sm:tracking-[0.16em] border backdrop-blur-md whitespace-nowrap"
+                            style={{
+                                backgroundColor: 'rgba(6, 8, 12, 0.78)',
+                                borderColor: theme.hairline,
+                                color: theme.muted,
+                            }}
+                        >
+                            {isOwner ? (
+                                <>
+                                    <Lock
+                                        className="w-3.5 h-3.5 shrink-0"
+                                        style={{ color: theme.accent }}
+                                    />
+                                    <span>
+                                        {countdown.isPast ? 'Unsealed · XXVII' : 'Unlocks Jan 1 IST'}
+                                    </span>
+                                </>
+                            ) : (
+                                <>
+                                    <ShieldCheck
+                                        className="w-3.5 h-3.5 shrink-0"
+                                        style={{ color: theme.accent }}
+                                    />
+                                    <span className="sm:hidden">Private</span>
+                                    <span className="hidden sm:inline">Owner-only letters</span>
+                                </>
+                            )}
+                        </div>
+                    )}
+                </div>
             </div>
 
             {/* ==================================================================== */}
@@ -3914,9 +3902,109 @@ export default function App() {
             />
 
             {/* ==================================================================== */}
+            {/* POST-RELEASE VIRAL POPUP: INVITE USER TO CREATE THEIR OWN SKY        */}
+            {/* ==================================================================== */}
+            <AnimatePresence>
+                {isPostReleasePromptOpen && (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="fixed inset-0 z-50 bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-4"
+                        onClick={() => setIsPostReleasePromptOpen(false)}
+                    >
+                        <motion.div
+                            initial={{ opacity: 0, y: 18, scale: 0.96 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, y: 10, scale: 0.96 }}
+                            transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+                            onClick={(e) => e.stopPropagation()}
+                            className="w-full max-w-sm rounded-sm border p-6 sm:p-7 text-center relative overflow-hidden"
+                            style={{
+                                backgroundColor: '#0B0E15',
+                                borderColor: theme.hairline,
+                                color: theme.ink,
+                                boxShadow: `0 28px 80px rgba(0,0,0,0.75), 0 0 60px -24px ${theme.glow}55`,
+                            }}
+                        >
+                            {/* Soft top ambient halo */}
+                            <div
+                                className="absolute -top-12 left-1/2 -translate-x-1/2 w-48 h-24 rounded-full blur-2xl opacity-30 pointer-events-none"
+                                style={{ backgroundColor: theme.glow }}
+                            />
+
+                            <button
+                                onClick={() => setIsPostReleasePromptOpen(false)}
+                                className="absolute top-3.5 right-3.5 p-1.5 opacity-55 hover:opacity-100 transition-opacity"
+                                aria-label="Close"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+
+                            <div className="relative z-10 flex flex-col items-center">
+                                <div
+                                    className="w-10 h-10 rounded-full border flex items-center justify-center mb-4"
+                                    style={{
+                                        borderColor: theme.hairline,
+                                        backgroundColor: `${theme.accent}14`,
+                                    }}
+                                >
+                                    <Sparkles className="w-4 h-4" style={{ color: theme.accent }} />
+                                </div>
+
+                                <p
+                                    className="text-[10px] uppercase tracking-[0.26em]"
+                                    style={{ color: theme.accent }}
+                                >
+                                    Your wish is now in the sky
+                                </p>
+
+                                <h2 className="font-editorial text-3xl font-light mt-2 leading-tight">
+                                    Loved this <span className="italic">experience?</span>
+                                </h2>
+
+                                <p
+                                    className="mt-2.5 text-xs sm:text-[13px] font-light leading-relaxed max-w-[260px]"
+                                    style={{ color: theme.muted, textWrap: 'balance' }}
+                                >
+                                    Want to see what others have to say to you before 2027? Create your own private Midnight Sky.
+                                </p>
+
+                                <button
+                                    onClick={() => {
+                                        sound.playSoftClick();
+                                        setIsPostReleasePromptOpen(false);
+                                        if (authUser?.displayName && !newOwner) {
+                                            setNewOwner(authUser.displayName.split(' ')[0]);
+                                        }
+                                        setIsCreateOpen(true);
+                                    }}
+                                    className="w-full mt-6 py-3 rounded-full text-xs uppercase tracking-[0.2em] font-medium transition-transform hover:scale-[1.02] active:scale-[0.98]"
+                                    style={{
+                                        backgroundColor: theme.accent,
+                                        color: '#0B0B0D',
+                                        boxShadow: `0 10px 28px -8px ${theme.glow}66`,
+                                    }}
+                                >
+                                    Create Your Own Sky
+                                </button>
+
+                                <button
+                                    onClick={() => setIsPostReleasePromptOpen(false)}
+                                    className="mt-3 text-[11px] uppercase tracking-[0.16em] opacity-50 hover:opacity-85 transition-opacity"
+                                >
+                                    Maybe later
+                                </button>
+                            </div>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+
+            {/* ==================================================================== */}
             {/* UNDERSTATED FLOATING TOAST (DEAD-CENTER & MOBILE-SAFE)               */}
             {/* ==================================================================== */}
-            <div className="fixed inset-x-4 bottom-[max(4.5rem,calc(env(safe-area-inset-bottom)+3.75rem))] z-50 flex justify-center pointer-events-none">
+            <div className="fixed inset-x-4 bottom-[max(7rem,calc(env(safe-area-inset-bottom)+6.25rem))] sm:bottom-[max(4.75rem,calc(env(safe-area-inset-bottom)+4.25rem))] z-50 flex justify-center pointer-events-none">
                 <AnimatePresence mode="wait">
                     {toast && (
                         <motion.div

@@ -34,6 +34,39 @@
 
     <!-- Monetag In-Page Push Ad Tag (Zone 12559188) -->
     <script>(function(s){s.dataset.zone='12559188',s.src='https://nap5k.com/tag.min.js'})([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')))</script>
+    <!-- Keep floating ad cards cleanly below the header bar (never hides ads) -->
+    <script>
+      (function () {
+        function getMinTop() {
+          return window.innerWidth < 640 ? 96 : 76;
+        }
+        function nudgeAd(el) {
+          if (!el || el.nodeType !== 1 || el.id === 'root' || el.closest('#root')) return;
+          var style = window.getComputedStyle(el);
+          if (style.position !== 'fixed') return;
+          var topVal = parseFloat(style.top);
+          var minTop = getMinTop();
+          if (!isNaN(topVal) && topVal >= 0 && topVal < minTop && el.offsetHeight > 0 && el.offsetHeight < 220) {
+            el.style.setProperty('top', minTop + 'px', 'important');
+          }
+        }
+        function scan() {
+          document.querySelectorAll('body > *').forEach(function (node) {
+            if (node.id === 'root') return;
+            nudgeAd(node);
+            if (node.querySelectorAll) {
+              node.querySelectorAll('div, iframe, aside').forEach(nudgeAd);
+            }
+          });
+        }
+        var mo = new MutationObserver(scan);
+        document.addEventListener('DOMContentLoaded', function () {
+          mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+          scan();
+        });
+        window.addEventListener('resize', scan, { passive: true });
+      })();
+    </script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
