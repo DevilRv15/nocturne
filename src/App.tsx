@@ -2239,24 +2239,24 @@ export default function App() {
 
         @keyframes ncShootingStar {
           0% {
-            transform: translate3d(0, 0, 0) rotate(26deg) scaleX(0.4);
+            transform: translate3d(0, 0, 0) rotate(26deg);
             opacity: 0;
           }
-          4% {
+          1.5% {
             opacity: 1;
-            transform: translate3d(28px, 14px, 0) rotate(26deg) scaleX(1);
           }
-          14% {
-            transform: translate3d(340px, 166px, 0) rotate(26deg) scaleX(1.1);
+          7% {
+            transform: translate3d(420px, 205px, 0) rotate(26deg);
             opacity: 0;
           }
           100% {
-            transform: translate3d(340px, 166px, 0) rotate(26deg) scaleX(0.4);
+            transform: translate3d(420px, 205px, 0) rotate(26deg);
             opacity: 0;
           }
         }
         .nc-shooting-star {
-          animation: ncShootingStar 11s ease-out infinite;
+          opacity: 0;
+          animation: ncShootingStar 11s cubic-bezier(0.15, 0.7, 0.3, 1) infinite both;
           transform-origin: right center;
           will-change: transform, opacity;
         }
@@ -2758,13 +2758,13 @@ export default function App() {
                                 style={{ color: theme.ink }}
                             >
                                 {activeSky.ownerName}’s{' '}
-                                <span className="italic">Midnight Sky</span>
+                                <span className="italic whitespace-nowrap">Midnight Sky</span>
                             </h1>
 
                             {/* Prompt */}
                             <p
                                 className="mt-3 text-xs sm:text-sm font-light leading-relaxed max-w-sm mx-auto"
-                                style={{ color: theme.muted }}
+                                style={{ color: theme.muted, textWrap: 'balance' }}
                             >
                                 {activeSky.prompt}
                             </p>
@@ -2783,19 +2783,34 @@ export default function App() {
                                 ) : (
                                     <div className="inline-flex flex-col items-center">
                                         <div
-                                            className="font-mono-tech text-lg sm:text-2xl tracking-[0.2em] font-light"
+                                            className="font-mono-tech flex items-start justify-center gap-1 sm:gap-2"
                                             style={{ color: theme.ink }}
                                         >
-                                            {String(countdown.days).padStart(2, '0')}
-                                            <span className="opacity-35 mx-1.5">:</span>
-                                            {String(countdown.hours).padStart(2, '0')}
-                                            <span className="opacity-35 mx-1.5">:</span>
-                                            {String(countdown.mins).padStart(2, '0')}
-                                            <span className="opacity-35 mx-1.5">:</span>
-                                            {String(countdown.secs).padStart(2, '0')}
+                                            {[
+                                                { value: String(countdown.days).padStart(2, '0'), label: 'DAYS' },
+                                                { value: String(countdown.hours).padStart(2, '0'), label: 'HRS' },
+                                                { value: String(countdown.mins).padStart(2, '0'), label: 'MIN' },
+                                                { value: String(countdown.secs).padStart(2, '0'), label: 'SEC' },
+                                            ].map((unit, idx) => (
+                                                <React.Fragment key={unit.label}>
+                                                    <div className="flex flex-col items-center min-w-[2.4rem] sm:min-w-[3.1rem]">
+                                                        <span className="text-lg sm:text-2xl tracking-[0.16em] font-light leading-none">
+                                                            {unit.value}
+                                                        </span>
+                                                        <span className="mt-1.5 text-[9px] uppercase tracking-[0.22em] opacity-40 font-sans">
+                                                            {unit.label}
+                                                        </span>
+                                                    </div>
+                                                    {idx < 3 && (
+                                                        <span className="text-lg sm:text-2xl font-light leading-none opacity-30">
+                                                            :
+                                                        </span>
+                                                    )}
+                                                </React.Fragment>
+                                            ))}
                                         </div>
                                         <div
-                                            className="mt-1.5 text-[10px] uppercase tracking-[0.24em]"
+                                            className="mt-2.5 text-[10px] uppercase tracking-[0.24em]"
                                             style={{ color: theme.muted }}
                                         >
                                             {activeSky.keepsakes.length}{' '}
