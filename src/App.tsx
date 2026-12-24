@@ -1754,7 +1754,10 @@ export default function App() {
         return () => clearTimeout(t);
     }, [toast]);
 
-    const isUnlocked = previewMidnight || countdown.isPast;
+    // Live cloud skies strictly unlock at real midnight; preview toggle only applies to demo sky
+    const isUnlocked = isCloudMode
+        ? countdown.isPast
+        : previewMidnight || countdown.isPast;
 
     // Map keepsakes onto curated celestial arc slots (separate peripheral layout for mobile)
     const placedKeepsakes = useMemo(() => {
@@ -2773,8 +2776,9 @@ export default function App() {
                                         className="font-editorial italic text-lg sm:text-xl"
                                         style={{ color: theme.accent }}
                                     >
-                                        All {activeSky.keepsakes.length} keepsakes are now unsealed
-                                        — select any light to read.
+                                        {activeSky.keepsakes.length === 1
+                                            ? '1 keepsake is now unsealed — select the light to read.'
+                                            : `All ${activeSky.keepsakes.length} keepsakes are now unsealed — select any light to read.`}
                                     </p>
                                 ) : (
                                     <div className="inline-flex flex-col items-center">
@@ -2847,7 +2851,7 @@ export default function App() {
                     </span>
                 </button>
 
-                {isOwner ? (
+                {!isCloudMode ? (
                     <button
                         onClick={() => {
                             const next = !previewMidnight;
@@ -2859,7 +2863,7 @@ export default function App() {
                             }
                             showToast(
                                 next
-                                    ? 'Midnight arrived — click any floating light to unseal its letter'
+                                    ? 'Midnight preview — click any floating light to open'
                                     : 'Returned to New Year’s Eve'
                             );
                         }}
@@ -2875,8 +2879,8 @@ export default function App() {
                         {previewMidnight ? (
                             <>
                                 <Lock className="w-3.5 h-3.5 shrink-0" />
-                                <span className="sm:hidden">Eve</span>
-                                <span className="hidden sm:inline">Return to Eve</span>
+                                <span className="sm:hidden">Exit</span>
+                                <span className="hidden sm:inline">Exit Preview</span>
                             </>
                         ) : (
                             <>
@@ -2884,7 +2888,7 @@ export default function App() {
                                     className="w-3.5 h-3.5 shrink-0"
                                     style={{ color: theme.accent }}
                                 />
-                                <span>Preview 00:00</span>
+                                <span>Preview Midnight</span>
                             </>
                         )}
                     </button>
@@ -2897,12 +2901,26 @@ export default function App() {
                             color: theme.muted,
                         }}
                     >
-                        <ShieldCheck
-                            className="w-3.5 h-3.5 shrink-0"
-                            style={{ color: theme.accent }}
-                        />
-                        <span className="sm:hidden">Private</span>
-                        <span className="hidden sm:inline">Owner-only letters</span>
+                        {isOwner ? (
+                            <>
+                                <Lock
+                                    className="w-3.5 h-3.5 shrink-0"
+                                    style={{ color: theme.accent }}
+                                />
+                                <span>
+                                    {countdown.isPast ? 'Unsealed · XXVII' : 'Unlocks Jan 1 IST'}
+                                </span>
+                            </>
+                        ) : (
+                            <>
+                                <ShieldCheck
+                                    className="w-3.5 h-3.5 shrink-0"
+                                    style={{ color: theme.accent }}
+                                />
+                                <span className="sm:hidden">Private</span>
+                                <span className="hidden sm:inline">Owner-only letters</span>
+                            </>
+                        )}
                     </div>
                 )}
             </div>
@@ -3185,10 +3203,16 @@ export default function App() {
                                 </div>
 
                                 {/* Editorial Serif Letter Body */}
-                                <div className="py-8 min-h-[155px] flex items-center">
-                                    <p className="font-editorial text-2xl sm:text-[27px] leading-[1.36] text-[#1A1815]">
-                                        “{readingItem.message}”
-                                    </p>
+                                <div className="py-7 min-h-[155px] max-h-[48dvh] overflow-y-auto flex items-center">
+                                    {readingItem.message ? (
+                                        <p className="w-full font-editorial text-xl sm:text-[26px] leading-[1.4] text-[#1A1815] whitespace-pre-line break-words">
+                                            “{readingItem.message}”
+                                        </p>
+                                    ) : (
+                                        <p className="w-full font-editorial italic text-lg text-[#1A1815]/55">
+                                            This letter is still sealed until 01 Jan 2027 · 00:00 IST.
+                                        </p>
+                                    )}
                                 </div>
 
                                 {/* Handwritten Signature + Prev / Next */}
@@ -3765,8 +3789,11 @@ export default function App() {
                                         Sky Ledger
                                     </h2>
                                     <p className="text-[11px] opacity-55 mt-0.5">
-                                        {activeSky.keepsakes.length} keepsakes in{' '}
-                                        {activeSky.ownerName}’s sky
+                                        {activeSky.keepsakes.length}{' '}
+                                        {activeSky.keepsakes.length === 1
+                                            ? 'keepsake'
+                                            : 'keepsakes'}{' '}
+                                        in {activeSky.ownerName}’s sky
                                     </p>
                                 </div>
                                 <button
@@ -3788,6 +3815,7 @@ export default function App() {
                                                 key={s.slug}
                                                 onClick={() => {
                                                     setActiveSlug(s.slug);
+                                                    setPreviewMidnight(false);
                                                     setIsDrawerOpen(false);
                                                     setSkyUrl(s.slug);
                                                 }}
@@ -3871,25 +3899,29 @@ export default function App() {
             />
 
             {/* ==================================================================== */}
-            {/* UNDERSTATED FLOATING TOAST                                           */}
+            {/* UNDERSTATED FLOATING TOAST (DEAD-CENTER & MOBILE-SAFE)               */}
             {/* ==================================================================== */}
-            <AnimatePresence>
-                {toast && (
-                    <motion.div
-                        initial={{ opacity: 0, y: 12 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: 8 }}
-                        className="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-full border text-xs tracking-wide whitespace-nowrap"
-                        style={{
-                            backgroundColor: 'rgba(8, 10, 15, 0.94)',
-                            borderColor: theme.hairline,
-                            color: theme.ink,
-                        }}
-                    >
-                        {toast}
-                    </motion.div>
-                )}
-            </AnimatePresence>
+            <div className="fixed inset-x-4 bottom-[max(4.5rem,calc(env(safe-area-inset-bottom)+3.75rem))] z-50 flex justify-center pointer-events-none">
+                <AnimatePresence mode="wait">
+                    {toast && (
+                        <motion.div
+                            key={toast}
+                            initial={{ opacity: 0, y: 10, scale: 0.98 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, y: 6, scale: 0.98 }}
+                            transition={{ duration: 0.2 }}
+                            className="max-w-md px-5 py-2.5 rounded-full border text-xs tracking-wide text-center leading-snug shadow-xl"
+                            style={{
+                                backgroundColor: 'rgba(8, 10, 15, 0.94)',
+                                borderColor: theme.hairline,
+                                color: theme.ink,
+                            }}
+                        >
+                            {toast}
+                        </motion.div>
+                    )}
+                </AnimatePresence>
+            </div>
         </div>
     );
 }
