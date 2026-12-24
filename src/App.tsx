@@ -258,13 +258,26 @@ function saveState(skies, openedIds) {
   }
 }
 
-function createSlug(name) {
-  const clean =
-    name
-      .toLowerCase()
-      .replace(/[^a-z0-9]/g, '')
-      .slice(0, 10) || 'sky';
-  return `${clean}${Math.floor(10 + Math.random() * 89)}`;
+function createSlug() {
+  const chars = 'abcdefghijkmnpqrstuvwxyz23456789';
+  const length = 12;
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    const bytes = new Uint8Array(length);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => chars[b % chars.length]).join('');
+  }
+  return Array.from({ length }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+}
+
+function setSkyUrl(slug: string) {
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('sky');
+    url.searchParams.set('s', slug);
+    window.history.replaceState({}, '', url.toString());
+  } catch {
+    // ignore
+  }
 }
 
 // ============================================================================
@@ -703,7 +716,15 @@ export default function App() {
   const [cloudSky, setCloudSky] = useState<SkyDoc | null>(null);
   const [cloudVessels, setCloudVessels] = useState<VesselDoc[]>([]);
   const [cloudMessages, setCloudMessages] = useState<Record<string, MessageDoc>>({});
-  const [cloudLoading, setCloudLoading] = useState(false);
+  const [cloudLoading, setCloudLoading] = useState(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const q = params.get('s') || params.get('sky');
+      return isFirebaseConfigured && Boolean(q) && q !== 'kabir27';
+    } catch {
+      return false;
+    }
+  });
   const [cloudNotFound, setCloudNotFound] = useState(false);
   const [isSubmittingWish, setIsSubmittingWish] = useState(false);
   const [isCreatingSky, setIsCreatingSky] = useState(false);
@@ -711,7 +732,8 @@ export default function App() {
 
   const [activeSlug, setActiveSlug] = useState(() => {
     try {
-      const q = new URLSearchParams(window.location.search).get('sky');
+      const params = new URLSearchParams(window.location.search);
+      const q = params.get('s') || params.get('sky');
       if (q) return q;
     } catch {
       // ignore
@@ -721,6 +743,7 @@ export default function App() {
 
   // Whether we are actively viewing a live Firestore sky vs local demo sky
   const isCloudMode = isFirebaseConfigured && Boolean(activeSlug) && activeSlug !== 'kabir27';
+  const isAwaitingCloudSky = isCloudMode && !cloudSky && !cloudNotFound;
   const demoSky = skies[activeSlug] || skies.kabir27;
   const activeSky = isCloudMode && cloudSky
     ? {
@@ -736,7 +759,16 @@ export default function App() {
           createdAt: v.createdAt,
         })),
       }
-    : demoSky;
+    : isAwaitingCloudSky
+      ? {
+          slug: activeSlug,
+          ownerUid: '',
+          ownerName: '',
+          prompt: '',
+          theme: 'obsidian' as ThemeId,
+          keepsakes: [],
+        }
+      : demoSky;
 
   const isOwner = isCloudMode
     ? Boolean(cloudSky && authUser && cloudSky.ownerUid === authUser.uid)
@@ -848,16 +880,10 @@ export default function App() {
       .then((list) => {
         if (cancelled) return;
         setMyCloudSkies(list);
-        // If user landed on root with no ?sky= query and already owns a sky, open theirs!
+        // If user landed on root with no ?s= query and already owns a sky, open theirs!
         if (!activeSlug && list.length > 0) {
           setActiveSlug(list[0].slug);
-          try {
-            const url = new URL(window.location.href);
-            url.searchParams.set('sky', list[0].slug);
-            window.history.replaceState({}, '', url.toString());
-          } catch {
-            // ignore
-          }
+          setSkyUrl(list[0].slug);
         }
       })
       .catch(() => {
@@ -1133,7 +1159,7 @@ export default function App() {
     e.preventDefault();
     const trimmed = newOwner.trim();
     if (!trimmed || isCreatingSky) return;
-    const slug = createSlug(trimmed);
+    const slug = createSlug();
 
     if (isFirebaseConfigured) {
       setIsCreatingSky(true);
@@ -1153,13 +1179,7 @@ export default function App() {
         setIsCreateOpen(false);
         setNewOwner('');
         sound.playMidnightReveal();
-        try {
-          const url = new URL(window.location.href);
-          url.searchParams.set('sky', created.slug);
-          window.history.replaceState({}, '', url.toString());
-        } catch {
-          // ignore
-        }
+        setSkyUrl(created.slug);
         showToast(`${trimmed}’s private sky is live — share your link!`);
       } catch {
         showToast('Could not create sky — check Firebase setup');
@@ -1196,13 +1216,7 @@ export default function App() {
     setIsCreateOpen(false);
     setNewOwner('');
     sound.playMidnightReveal();
-    try {
-      const url = new URL(window.location.href);
-      url.searchParams.set('sky', slug);
-      window.history.replaceState({}, '', url.toString());
-    } catch {
-      // ignore
-    }
+    setSkyUrl(slug);
     showToast(`${trimmed}’s Midnight Sky is ready`);
   };
 
@@ -1238,9 +1252,9 @@ export default function App() {
 
   const shareUrl = useMemo(() => {
     try {
-      return `${window.location.origin}${window.location.pathname}?sky=${activeSky.slug}`;
+      return `${window.location.origin}${window.location.pathname}?s=${activeSky.slug}`;
     } catch {
-      return `https://nocturne27.app/?sky=${activeSky.slug}`;
+      return `https://nocturne27.app/?s=${activeSky.slug}`;
     }
   }, [activeSky.slug]);
 
@@ -1280,6 +1294,10 @@ export default function App() {
         .nc-spin-slow {
           animation: ncSpinSlow 140s linear infinite;
           transform-origin: 280px 280px;
+        }
+        .nc-spin-center {
+          animation: ncSpinSlow 90s linear infinite;
+          transform-origin: center center;
         }
         @keyframes ncSpinReverse {
           from { transform: rotate(360deg); }
@@ -1323,6 +1341,52 @@ export default function App() {
           50% { opacity: 0.28; transform: scaleX(1.08); }
         }
         .nc-shimmer { animation: ncShimmerWater 4.4s ease-in-out infinite; }
+
+        @keyframes ncShootingStar {
+          0% {
+            transform: translate3d(0, 0, 0) rotate(26deg) scaleX(0.4);
+            opacity: 0;
+          }
+          4% {
+            opacity: 1;
+            transform: translate3d(28px, 14px, 0) rotate(26deg) scaleX(1);
+          }
+          14% {
+            transform: translate3d(340px, 166px, 0) rotate(26deg) scaleX(1.1);
+            opacity: 0;
+          }
+          100% {
+            transform: translate3d(340px, 166px, 0) rotate(26deg) scaleX(0.4);
+            opacity: 0;
+          }
+        }
+        .nc-shooting-star {
+          animation: ncShootingStar 11s ease-out infinite;
+          transform-origin: right center;
+          will-change: transform, opacity;
+        }
+
+        @keyframes ncWaveDrift {
+          0% { transform: translateX(0); }
+          100% { transform: translateX(-50%); }
+        }
+        .nc-wave-slow {
+          animation: ncWaveDrift 26s linear infinite;
+          will-change: transform;
+        }
+        .nc-wave-mid {
+          animation: ncWaveDrift 18s linear infinite reverse;
+          will-change: transform;
+        }
+
+        @keyframes ncRippleFloat {
+          0%, 100% { transform: translateX(-14px) scaleX(0.88); opacity: 0.09; }
+          50% { transform: translateX(14px) scaleX(1.08); opacity: 0.26; }
+        }
+        .nc-ripple {
+          animation: ncRippleFloat 6.5s ease-in-out infinite;
+          will-change: transform, opacity;
+        }
       `}</style>
 
       {/* Subtle SVG Film-Grain Texture Overlay */}
@@ -1354,6 +1418,37 @@ export default function App() {
             />
           ))}
         </svg>
+
+        {/* Occasional Delicate Shooting Stars */}
+        <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
+          {[
+            { top: '11%', left: '12%', width: '130px', duration: '11s', delay: '1.2s' },
+            { top: '7%', left: '52%', width: '110px', duration: '15s', delay: '6.4s' },
+            { top: '20%', left: '28%', width: '95px', duration: '19s', delay: '12.5s' },
+          ].map((st, idx) => (
+            <div
+              key={`shooting-${idx}`}
+              className="absolute nc-shooting-star h-[1.5px] rounded-full"
+              style={{
+                top: st.top,
+                left: st.left,
+                width: st.width,
+                animationDuration: st.duration,
+                animationDelay: st.delay,
+                background: `linear-gradient(90deg, transparent 0%, ${theme.accent}44 45%, ${theme.ink} 100%)`,
+                boxShadow: `0 0 6px ${theme.glow}66`,
+              }}
+            >
+              <span
+                className="absolute right-0 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full"
+                style={{
+                  backgroundColor: theme.ink,
+                  boxShadow: `0 0 8px 2px ${theme.accent}`,
+                }}
+              />
+            </div>
+          ))}
+        </div>
 
         {/* Soft Horizon Lunar Glow */}
         <div
@@ -1391,8 +1486,9 @@ export default function App() {
           }}
         />
 
-        {/* Shimmering Water Reflections for Each Floating Keepsake */}
+        {/* Shimmering Water Reflections & Gentle Waves */}
         <div className="absolute left-0 right-0 bottom-0 h-[21.8%] overflow-hidden">
+          {/* Keepsake reflections */}
           {placedKeepsakes.map((k) => (
             <div
               key={`ref-${k.id}`}
@@ -1404,6 +1500,70 @@ export default function App() {
                 background: `linear-gradient(180deg, ${theme.glow} 0%, transparent 100%)`,
                 filter: 'blur(9px)',
                 animationDelay: `${k.delay}s`,
+              }}
+            />
+          ))}
+
+          {/* Slow layered midnight water waves */}
+          <svg
+            viewBox="0 0 2880 120"
+            preserveAspectRatio="none"
+            className="absolute top-0 left-0 w-[200%] h-[58%] nc-wave-slow opacity-45"
+            aria-hidden="true"
+          >
+            <path
+              d="M0 32 Q180 10 360 32 T720 32 T1080 32 T1440 32 T1800 32 T2160 32 T2520 32 T2880 32 L2880 120 L0 120 Z"
+              fill={theme.waterTop}
+              fillOpacity="0.5"
+            />
+            <path
+              d="M0 32 Q180 10 360 32 T720 32 T1080 32 T1440 32 T1800 32 T2160 32 T2520 32 T2880 32"
+              fill="none"
+              stroke={theme.accent}
+              strokeWidth="0.9"
+              opacity="0.28"
+            />
+          </svg>
+
+          <svg
+            viewBox="0 0 2880 120"
+            preserveAspectRatio="none"
+            className="absolute bottom-0 left-0 w-[200%] h-[52%] nc-wave-mid opacity-55"
+            aria-hidden="true"
+          >
+            <path
+              d="M0 44 Q240 24 480 44 T960 44 T1440 44 T1920 44 T2400 44 T2880 44 L2880 120 L0 120 Z"
+              fill={theme.waterBottom}
+              fillOpacity="0.6"
+            />
+            <path
+              d="M0 44 Q240 24 480 44 T960 44 T1440 44 T1920 44 T2400 44 T2880 44"
+              fill="none"
+              stroke={theme.glow}
+              strokeWidth="0.8"
+              opacity="0.22"
+            />
+          </svg>
+
+          {/* Delicate drifting horizontal water ripple glints */}
+          {[
+            { top: '18%', left: '14%', width: '90px', delay: '0s', duration: '6.2s' },
+            { top: '34%', left: '44%', width: '130px', delay: '1.8s', duration: '7.4s' },
+            { top: '26%', left: '72%', width: '85px', delay: '3.1s', duration: '6.8s' },
+            { top: '54%', left: '26%', width: '110px', delay: '2.4s', duration: '7.8s' },
+            { top: '62%', left: '62%', width: '120px', delay: '0.9s', duration: '6.6s' },
+            { top: '76%', left: '38%', width: '95px', delay: '4.1s', duration: '8.2s' },
+          ].map((rp, idx) => (
+            <div
+              key={`ripple-${idx}`}
+              className="absolute h-px rounded-full nc-ripple"
+              style={{
+                top: rp.top,
+                left: rp.left,
+                width: rp.width,
+                animationDelay: rp.delay,
+                animationDuration: rp.duration,
+                background: `linear-gradient(90deg, transparent 0%, ${theme.accent} 50%, transparent 100%)`,
               }}
             />
           ))}
@@ -1622,68 +1782,81 @@ export default function App() {
           </p>
 
           {/* Editorial Title */}
-          <h1
-            className="font-editorial font-light text-4xl sm:text-5xl md:text-[58px] leading-[1.04] tracking-tight"
-            style={{ color: theme.ink }}
-          >
-            {activeSky.ownerName}’s <span className="italic">Midnight Sky</span>
-          </h1>
-
-          {/* Prompt */}
-          <p
-            className="mt-3 text-xs sm:text-sm font-light leading-relaxed max-w-sm mx-auto"
-            style={{ color: theme.muted }}
-          >
-            {activeSky.prompt}
-          </p>
-
-          {/* Precision Tabular Countdown */}
-          <div className="mt-7 mb-7">
-            {isUnlocked ? (
-              <p
-                className="font-editorial italic text-lg sm:text-xl"
-                style={{ color: theme.accent }}
+          {isAwaitingCloudSky ? (
+            <div className="py-6 flex flex-col items-center">
+              <h1
+                className="font-editorial italic font-light text-3xl sm:text-4xl tracking-tight animate-pulse"
+                style={{ color: theme.muted }}
               >
-                All {activeSky.keepsakes.length} keepsakes are now unsealed — select any light to read.
-              </p>
-            ) : (
-              <div className="inline-flex flex-col items-center">
-                <div
-                  className="font-mono-tech text-lg sm:text-2xl tracking-[0.2em] font-light"
-                  style={{ color: theme.ink }}
-                >
-                  {String(countdown.days).padStart(2, '0')}
-                  <span className="opacity-35 mx-1.5">:</span>
-                  {String(countdown.hours).padStart(2, '0')}
-                  <span className="opacity-35 mx-1.5">:</span>
-                  {String(countdown.mins).padStart(2, '0')}
-                  <span className="opacity-35 mx-1.5">:</span>
-                  {String(countdown.secs).padStart(2, '0')}
-                </div>
-                <div
-                  className="mt-1.5 text-[10px] uppercase tracking-[0.24em]"
-                  style={{ color: theme.muted }}
-                >
-                  {activeSky.keepsakes.length}{' '}
-                  {activeSky.keepsakes.length === 1 ? 'keepsake' : 'keepsakes'} adrift · Unlocks Jan 1 IST
-                </div>
-              </div>
-            )}
-          </div>
+                Opening observatory…
+              </h1>
+            </div>
+          ) : (
+            <>
+              <h1
+                className="font-editorial font-light text-4xl sm:text-5xl md:text-[58px] leading-[1.04] tracking-tight"
+                style={{ color: theme.ink }}
+              >
+                {activeSky.ownerName}’s <span className="italic">Midnight Sky</span>
+              </h1>
 
-          {/* Primary Refined CTA */}
-          <button
-            onClick={() => setIsComposeOpen(true)}
-            className="group inline-flex items-center gap-2.5 px-7 py-3 rounded-full text-xs uppercase tracking-[0.2em] font-medium transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]"
-            style={{
-              backgroundColor: theme.accent,
-              color: '#0B0B0D',
-              boxShadow: `0 10px 36px -8px ${theme.glow}66`,
-            }}
-          >
-            <Plus className="w-3.5 h-3.5 stroke-[2]" />
-            <span>Release a Wish</span>
-          </button>
+              {/* Prompt */}
+              <p
+                className="mt-3 text-xs sm:text-sm font-light leading-relaxed max-w-sm mx-auto"
+                style={{ color: theme.muted }}
+              >
+                {activeSky.prompt}
+              </p>
+
+              {/* Precision Tabular Countdown */}
+              <div className="mt-7 mb-7">
+                {isUnlocked ? (
+                  <p
+                    className="font-editorial italic text-lg sm:text-xl"
+                    style={{ color: theme.accent }}
+                  >
+                    All {activeSky.keepsakes.length} keepsakes are now unsealed — select any light to read.
+                  </p>
+                ) : (
+                  <div className="inline-flex flex-col items-center">
+                    <div
+                      className="font-mono-tech text-lg sm:text-2xl tracking-[0.2em] font-light"
+                      style={{ color: theme.ink }}
+                    >
+                      {String(countdown.days).padStart(2, '0')}
+                      <span className="opacity-35 mx-1.5">:</span>
+                      {String(countdown.hours).padStart(2, '0')}
+                      <span className="opacity-35 mx-1.5">:</span>
+                      {String(countdown.mins).padStart(2, '0')}
+                      <span className="opacity-35 mx-1.5">:</span>
+                      {String(countdown.secs).padStart(2, '0')}
+                    </div>
+                    <div
+                      className="mt-1.5 text-[10px] uppercase tracking-[0.24em]"
+                      style={{ color: theme.muted }}
+                    >
+                      {activeSky.keepsakes.length}{' '}
+                      {activeSky.keepsakes.length === 1 ? 'keepsake' : 'keepsakes'} adrift · Unlocks Jan 1 IST
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Primary Refined CTA */}
+              <button
+                onClick={() => setIsComposeOpen(true)}
+                className="group inline-flex items-center gap-2.5 px-7 py-3 rounded-full text-xs uppercase tracking-[0.2em] font-medium transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]"
+                style={{
+                  backgroundColor: theme.accent,
+                  color: '#0B0B0D',
+                  boxShadow: `0 10px 36px -8px ${theme.glow}66`,
+                }}
+              >
+                <Plus className="w-3.5 h-3.5 stroke-[2]" />
+                <span>Release a Wish</span>
+              </button>
+            </>
+          )}
         </div>
       </main>
 
@@ -2085,33 +2258,101 @@ export default function App() {
                   <label className="block text-[10px] uppercase tracking-[0.22em] opacity-60 mb-2">
                     Atmosphere
                   </label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {Object.values(THEMES).map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => setNewTheme(t.id)}
-                        className="p-2.5 rounded-sm border text-left transition-all"
-                        style={{
-                          borderColor: newTheme === t.id ? t.accent : 'rgba(255,255,255,0.1)',
-                          background: `linear-gradient(180deg, ${t.skyMid}, ${t.skyHorizon})`,
-                        }}
-                      >
-                        <span
-                          className="block w-2.5 h-2.5 rounded-full mb-2"
-                          style={{ backgroundColor: t.dot }}
-                        />
-                        <span className="text-[11px] block leading-tight">{t.name}</span>
-                      </button>
-                    ))}
+                  <div className="grid grid-cols-3 gap-2.5">
+                    {Object.values(THEMES).map((t) => {
+                      const selected = newTheme === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => {
+                            sound.playSoftClick();
+                            setNewTheme(t.id);
+                          }}
+                          className="rounded-sm border overflow-hidden text-left transition-all duration-200 hover:scale-[1.02]"
+                          style={{
+                            borderColor: selected ? t.accent : 'rgba(255,255,255,0.12)',
+                            boxShadow: selected ? `0 0 0 1px ${t.accent}55, 0 8px 20px -8px ${t.glow}88` : 'none',
+                          }}
+                        >
+                          {/* Mini Live Sky Preview */}
+                          <div
+                            className="relative h-14 w-full overflow-hidden"
+                            style={{
+                              background: `linear-gradient(180deg, ${t.skyTop} 0%, ${t.skyMid} 52%, ${t.skyHorizon} 72%, ${t.waterBottom} 100%)`,
+                            }}
+                          >
+                            {/* Horizon glow */}
+                            <div
+                              className="absolute left-1/2 -translate-x-1/2 bottom-[20%] w-16 h-6 rounded-full blur-md opacity-70"
+                              style={{ backgroundColor: t.glow }}
+                            />
+                            {/* Horizon hairline */}
+                            <div
+                              className="absolute left-0 right-0 bottom-[26%] h-px opacity-60"
+                              style={{ backgroundColor: t.accent }}
+                            />
+                            {/* Tiny stars */}
+                            <span className="absolute top-2.5 left-3 w-1 h-1 rounded-full bg-white/75" />
+                            <span className="absolute top-4 right-3 w-[3px] h-[3px] rounded-full bg-white/60" />
+                            <span className="absolute top-2 right-7 w-[2px] h-[2px] rounded-full bg-white/45" />
+                            {/* Glowing mini lantern & water reflection */}
+                            <span
+                              className="absolute left-1/2 -translate-x-1/2 bottom-[36%] w-2.5 h-3 rounded-full"
+                              style={{
+                                backgroundColor: t.accent,
+                                boxShadow: `0 0 10px 2px ${t.glow}`,
+                              }}
+                            />
+                            <span
+                              className="absolute left-1/2 -translate-x-1/2 bottom-0 w-3 h-[24%] opacity-45 blur-[2px]"
+                              style={{
+                                background: `linear-gradient(180deg, ${t.glow}, transparent)`,
+                              }}
+                            />
+                          </div>
+
+                          {/* Theme label + swatch dots */}
+                          <div
+                            className="px-2.5 py-2 flex flex-col gap-1.5"
+                            style={{ backgroundColor: t.waterTop }}
+                          >
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className="w-2.5 h-2.5 rounded-full shrink-0"
+                                style={{ backgroundColor: t.accent }}
+                              />
+                              <span
+                                className="w-2.5 h-2.5 rounded-full shrink-0"
+                                style={{ backgroundColor: t.glow, opacity: 0.9 }}
+                              />
+                              <span
+                                className="w-2.5 h-2.5 rounded-full shrink-0"
+                                style={{ backgroundColor: t.skyHorizon }}
+                              />
+                            </div>
+                            <span
+                              className="text-[11px] leading-tight font-medium"
+                              style={{ color: selected ? t.accent : t.ink }}
+                            >
+                              {t.name}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
                 <button
                   type="submit"
                   disabled={isCreatingSky}
-                  className="w-full mt-2 py-3 rounded-sm text-xs uppercase tracking-[0.22em] font-medium disabled:opacity-50"
-                  style={{ backgroundColor: theme.accent, color: '#0B0B0D' }}
+                  className="w-full mt-2 py-3 rounded-sm text-xs uppercase tracking-[0.22em] font-medium disabled:opacity-50 transition-colors duration-300"
+                  style={{
+                    backgroundColor: (THEMES[newTheme] || theme).accent,
+                    color: '#0B0B0D',
+                    boxShadow: `0 8px 24px -8px ${(THEMES[newTheme] || theme).glow}66`,
+                  }}
                 >
                   {isCreatingSky ? 'Creating Your Sky…' : 'Open My Observatory'}
                 </button>
@@ -2172,18 +2413,141 @@ export default function App() {
               {/* 9:16 Miniature Instagram Story Preview Card */}
               <div className="my-5 flex justify-center">
                 <div
-                  className="w-[210px] aspect-[9/16] rounded-sm border relative overflow-hidden flex flex-col items-center justify-between p-5 text-center shadow-2xl"
+                  className="w-[216px] aspect-[9/16] rounded-sm border relative overflow-hidden flex flex-col items-center justify-between p-5 text-center shadow-2xl"
                   style={{
-                    background: `linear-gradient(180deg, ${theme.skyTop} 0%, ${theme.skyHorizon} 76%, ${theme.waterBottom} 100%)`,
+                    background: `linear-gradient(180deg, ${theme.skyTop} 0%, ${theme.skyMid} 52%, ${theme.skyHorizon} 75%, ${theme.waterTop} 75.5%, ${theme.waterBottom} 100%)`,
                     borderColor: theme.hairline,
                   }}
                 >
-                  <span className="font-editorial italic text-sm opacity-80">nocturne ’27</span>
+                  {/* Mini Atmospheric Background Layer */}
+                  <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
+                    {/* Twinkling stars */}
+                    {[
+                      { x: 14, y: 12, s: 2, o: 0.7 },
+                      { x: 82, y: 10, s: 1.5, o: 0.6 },
+                      { x: 26, y: 21, s: 1.5, o: 0.5 },
+                      { x: 68, y: 19, s: 2, o: 0.8 },
+                      { x: 10, y: 34, s: 1.5, o: 0.45 },
+                      { x: 88, y: 32, s: 1.5, o: 0.55 },
+                      { x: 46, y: 14, s: 1, o: 0.45 },
+                      { x: 18, y: 58, s: 1.5, o: 0.55 },
+                      { x: 84, y: 56, s: 1.5, o: 0.5 },
+                      { x: 34, y: 66, s: 1, o: 0.4 },
+                      { x: 74, y: 65, s: 1.5, o: 0.5 },
+                    ].map((st, idx) => (
+                      <span
+                        key={idx}
+                        className="absolute rounded-full nc-twinkle"
+                        style={{
+                          left: `${st.x}%`,
+                          top: `${st.y}%`,
+                          width: `${st.s}px`,
+                          height: `${st.s}px`,
+                          backgroundColor: theme.ink,
+                          opacity: st.o,
+                          animationDelay: `${idx * 0.4}s`,
+                        }}
+                      />
+                    ))}
 
-                  <div className="relative py-6">
+                    {/* Subtle diagonal shooting star */}
                     <div
-                      className="w-32 h-32 rounded-full border mx-auto flex flex-col items-center justify-center px-3"
-                      style={{ borderColor: theme.hairline }}
+                      className="absolute top-[16%] left-[12%] w-16 h-[1px] rotate-[24deg] opacity-70"
+                      style={{
+                        background: `linear-gradient(90deg, transparent 0%, ${theme.accent}66 50%, ${theme.ink} 100%)`,
+                      }}
+                    >
+                      <span
+                        className="absolute right-0 top-1/2 -translate-y-1/2 w-1 h-1 rounded-full"
+                        style={{ backgroundColor: theme.ink, boxShadow: `0 0 6px 1px ${theme.accent}` }}
+                      />
+                    </div>
+
+                    {/* Floating mini glowing lanterns */}
+                    <span
+                      className="absolute top-[25%] left-[16%] w-2 h-2.5 rounded-full opacity-85"
+                      style={{ backgroundColor: theme.accent, boxShadow: `0 0 12px 3px ${theme.glow}` }}
+                    />
+                    <span
+                      className="absolute top-[28%] right-[16%] w-1.5 h-2 rounded-full opacity-75"
+                      style={{ backgroundColor: theme.ink, boxShadow: `0 0 10px 2px ${theme.accent}` }}
+                    />
+                    <span
+                      className="absolute top-[60%] left-[21%] w-1.5 h-2 rounded-full opacity-70"
+                      style={{ backgroundColor: theme.accent, boxShadow: `0 0 10px 2px ${theme.glow}` }}
+                    />
+                    <span
+                      className="absolute top-[59%] right-[22%] w-2 h-2.5 rounded-full opacity-80"
+                      style={{ backgroundColor: theme.accent, boxShadow: `0 0 12px 3px ${theme.glow}` }}
+                    />
+
+                    {/* Soft horizon lunar glow */}
+                    <div
+                      className="absolute left-1/2 -translate-x-1/2 bottom-[20%] w-[190px] h-[70px] rounded-full blur-2xl opacity-35"
+                      style={{ backgroundColor: theme.glow }}
+                    />
+
+                    {/* Mountain silhouette */}
+                    <svg
+                      viewBox="0 0 216 32"
+                      preserveAspectRatio="none"
+                      className="absolute left-0 right-0 bottom-[24.5%] w-full h-7"
+                    >
+                      <path
+                        d="M0 32 L0 20 Q42 8 84 18 T156 14 T216 20 L216 32 Z"
+                        fill={theme.waterTop}
+                        opacity="0.9"
+                      />
+                    </svg>
+
+                    {/* Horizon hairline */}
+                    <div
+                      className="absolute left-0 right-0 bottom-[24.5%] h-px opacity-55"
+                      style={{
+                        background: `linear-gradient(90deg, transparent 0%, ${theme.accent} 50%, transparent 100%)`,
+                      }}
+                    />
+
+                    {/* Water reflections & subtle ripple lines */}
+                    <div className="absolute left-0 right-0 bottom-0 h-[24.5%] overflow-hidden">
+                      <span
+                        className="absolute top-0 left-[21%] w-4 h-[75%] blur-[5px] opacity-30"
+                        style={{ background: `linear-gradient(180deg, ${theme.glow}, transparent)` }}
+                      />
+                      <span
+                        className="absolute top-0 right-[22%] w-4 h-[75%] blur-[5px] opacity-30"
+                        style={{ background: `linear-gradient(180deg, ${theme.glow}, transparent)` }}
+                      />
+                      <span
+                        className="absolute top-[24%] left-[18%] w-12 h-px opacity-25 nc-ripple"
+                        style={{ background: `linear-gradient(90deg, transparent, ${theme.accent}, transparent)` }}
+                      />
+                      <span
+                        className="absolute top-[48%] right-[16%] w-14 h-px opacity-20 nc-ripple"
+                        style={{
+                          background: `linear-gradient(90deg, transparent, ${theme.accent}, transparent)`,
+                          animationDelay: '1.8s',
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Foreground Brand & Title */}
+                  <span className="relative z-10 font-editorial italic text-sm opacity-90">nocturne ’27</span>
+
+                  <div className="relative z-10 py-4 flex items-center justify-center">
+                    {/* Outer dashed astronomical ring */}
+                    <div
+                      className="absolute w-40 h-40 rounded-full border border-dashed opacity-25 nc-spin-center"
+                      style={{ borderColor: theme.accent }}
+                    />
+                    <div
+                      className="w-32 h-32 rounded-full border mx-auto flex flex-col items-center justify-center px-3 backdrop-blur-[1px]"
+                      style={{
+                        borderColor: theme.hairline,
+                        backgroundColor: 'rgba(6, 8, 14, 0.28)',
+                        boxShadow: `0 0 32px -12px ${theme.glow}66`,
+                      }}
                     >
                       <span className="text-[8px] uppercase tracking-[0.22em]" style={{ color: theme.accent }}>
                         XXVI → XXVII
@@ -2194,13 +2558,14 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div>
+                  <div className="relative z-10 pb-1">
                     <div className="font-mono-tech text-[11px] tracking-widest">
                       {String(countdown.days).padStart(2, '0')}d : {String(countdown.hours).padStart(2, '0')}h :{' '}
                       {String(countdown.mins).padStart(2, '0')}m
                     </div>
-                    <div className="text-[9px] uppercase tracking-[0.18em] opacity-55 mt-1">
-                      {activeSky.keepsakes.length} keepsakes adrift
+                    <div className="text-[9px] uppercase tracking-[0.18em] opacity-65 mt-1">
+                      {activeSky.keepsakes.length}{' '}
+                      {activeSky.keepsakes.length === 1 ? 'keepsake' : 'keepsakes'} adrift
                     </div>
                   </div>
                 </div>
@@ -2306,13 +2671,7 @@ export default function App() {
                         onClick={() => {
                           setActiveSlug(s.slug);
                           setIsDrawerOpen(false);
-                          try {
-                            const url = new URL(window.location.href);
-                            url.searchParams.set('sky', s.slug);
-                            window.history.replaceState({}, '', url.toString());
-                          } catch {
-                            // ignore
-                          }
+                          setSkyUrl(s.slug);
                         }}
                         className="px-2.5 py-1 rounded-full text-[11px] border transition-colors"
                         style={{

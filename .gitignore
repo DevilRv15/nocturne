@@ -4,3 +4,8 @@ node_modules/
 dist
 /.vs/VSWorkspaceState.json
 /.vs/slnx.sqlite
+
+.env
+.env.*
+!.env.example
+.vercel
